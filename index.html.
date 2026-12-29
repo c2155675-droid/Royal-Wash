@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Royal Wash</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef4f1;color:#173b2e;font-family:Arial,sans-serif}
+header{background:#103e30;color:white;padding:24px}
+h1,h2{margin:0 0 12px}
+main{max-width:900px;margin:auto;padding:16px}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+button{background:#176749;color:white;border:0;border-radius:10px;padding:12px;font-size:16px;cursor:pointer}
+section,.card{background:white;padding:16px;border-radius:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{font-size:24px;font-weight:bold;color:#176749}
+input,select{width:100%;padding:12px;border:1px solid #aaa;border-radius:8px;font-size:16px;margin:6px 0 12px}
+label{font-weight:bold}
+.notice{background:#fff0cb;padding:12px;border-radius:10px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px;text-align:left;border-bottom:1px solid #ddd}
+</style>
+</head>
+<body>
+<header>
+<h1>ROYAL WASH</h1>
+Sistema de gestión y facturación
+</header>
+<main>
+<p class="notice">DEMO: sin validez tributaria. No ingreses datos reales.</p>
+<nav>
+<button onclick="inicio()">Inicio</button>
+<button onclick="venta()">Nueva venta</button>
+<button onclick="clientes()">Clientes</button>
+<button onclick="servicios()">Servicios</button>
+<button onclick="historial()">Historial</button>
+<button onclick="gastos()">Gastos</button>
+<button onclick="reportes()">Reportes</button>
+</nav>
+<div id="view"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>{
+const m={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
+return m[c];
+});
+const sol=n=>"S/ "+Number(n).toFixed(2);
+const hoy=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"America/Lima"});
+let db={
+ventas:[],clientes:[],gastos:[],
+servicios:[
+{n:"Lavado auto",p:30},
+{n:"Lavado trailer",p:100},
+{n:"Lavado semitrailer",p:80},
+{n:"Maquinaria pesada",p:150}
+]};
+try{
+const d=JSON.parse(localStorage.getItem("royalwash"));
+if(d)db=d;
+}catch(e){}
+function guardar(){
+try{localStorage.setItem("royalwash",JSON.stringify(db))}
+catch(e){alert("No se pudieron guardar los datos")}
+}
+function mostrar(s){$("view").innerHTML=s}
+function campo(n,id,t="text",v=""){
+return `<label>${n}</label><input id="${id}" type="${t}" value="${esc(v)}">`;
+}
+function suma(a){return a.reduce((s,x)=>s+x.total,0)}
+function tabla(cols,filas){
+return `<div class="scroll"><table><tr>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>
+${filas.length?filas.map(f=>`<tr>${f.map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join(""):`<tr><td colspan="${cols.length}">Sin registros</td></tr>`}
+</table></div>`;
+}
+function resumen(v,g){
+return `<div class="grid">
+<div class="card">Ingresos<div class="big">${sol(suma(v))}</div></div>
+<div class="card">Servicios<div class="big">${v.length}</div></div>
+<div class="card">Gastos<div class="big">${sol(suma(g))}</div></div>
+<div class="card">Saldo<div class="big">${sol(suma(v)-suma(g))}</div></div>
+</div>`;
+}
+function inicio(){
+mostrar(`<section><h2>Panel principal</h2>
+<p>Resumen de hoy</p>
+${resumen(db.ventas.filter(x=>x.fecha===hoy()),db.gastos.filter(x=>x.fecha===hoy()))}
+</section>`);
+}
+function venta(){
+mostrar(`<section><h2>Nuevo comprobante de prueba</h2>
+<label>Tipo</label>
+<select id="tipo"><option>Factura</option><option>Boleta</option></select>
+${campo("RUC","ruc")}
+<button onclick="buscar()">Buscar cliente</button>
+<p id="mensaje"></p>
+${campo("Nombre o razón social","nombre")}
+${campo("Placa","placa")}
+<label>Servicio</label>
+<select id="serv" onchange="cambiarPrecio()">
+${db.servicios.map(s=>`<option>${esc(s.n)}</option>`).join("")}
+</select>
+${campo("Cantidad","cant","number",1)}
+${campo("Precio unitario","precio","number",db.servicios[0].p)}
+<label>Pago</label>
+<select id="pago"><option>Contado</option><option>Credito</option></select>
+<h2 id="total"></h2>
+<button onclick="registrar()">Registrar venta</button>
+</section>`);
+$("cant").oninput=calcular;
+$("precio").oninput=calcular;
+calcular();
+}
+function cambiarPrecio(){
+$("precio").value=db.servicios[$("serv").selectedIndex].p;
+calcular();
+}
+function calcular(){
+$("total").textContent="Total: "+sol(Number($("cant").value)*Number($("precio").value));
+}
+function buscar(){
+const c=db.clientes.find(x=>x.ruc===$("ruc").value.trim());
+if(c){
+$("nombre").value=c.nombre;
+$("mensaje").textContent="Cliente encontrado";
+}else{
+$("mensaje").textContent="Cliente no registrado. Ingresa el nombre.";
+}
+}
+function registrar(){
+const r=$("ruc").value.trim();
+const n=$("nombre").value.trim();
+const q=Number($("cant").value);
+const p=Number($("precio").value);
+const t=$("tipo").value;
+if(!n||!Number.isInteger(q)||q<1||!Number.isFinite(p)||p<=0){
+alert("Revisa los datos");return;
+}
+if((t==="Factura"||r)&&!/^\d{11}$/.test(r)){
+alert("El RUC debe tener 11 digitos");return;
+}
+db.ventas.push({
+id:db.ventas.length+1,fecha:hoy(),tipo:t,ruc:r,nombre:n,
+placa:$("placa").value,serv:$("serv").value,cant:q,
+pago:$("pago").value,total:Math.round(q*p*100)/100
+});
+if(r){
+db.clientes=db.clientes.filter(c=>c.ruc!==r);
+db.clientes.push({ruc:r,nombre:n});
+}
+guardar();historial();
+}
+function clientes(){
+mostrar(`<section><h2>Clientes</h2>
+${campo("RUC","cr")}
+${campo("Razon social","cn")}
+<button onclick="nuevoCliente()">Guardar</button>
+${tabla(["RUC","Cliente"],db.clientes.map(c=>[c.ruc,c.nombre]))}
+</section>`);
+}
+function nuevoCliente(){
+const r=$("cr").value.trim(),n=$("cn").value.trim();
+if(!/^\d{11}$/.test(r)||!n){alert("Completa los datos");return}
+db.clientes=db.clientes.filter(c=>c.ruc!==r);
+db.clientes.push({ruc:r,nombre:n});
+guardar();clientes();
+}
+function servicios(){
+mostrar(`<section><h2>Servicios y precios</h2>
+${campo("Servicio","sn")}
+${campo("Precio","sp","number")}
+<button onclick="nuevoServicio()">Agregar</button>
+${tabla(["Servicio","Precio"],db.servicios.map(s=>[s.n,sol(s.p)]))}
+</section>`);
+}
+function nuevoServicio(){
+const n=$("sn").value.trim(),p=Number($("sp").value);
+if(!n||!Number.isFinite(p)||p<=0){alert("Revisa los datos");return}
+db.servicios.push({n:n,p:p});
+guardar();servicios();
+}
+function historial(){
+mostrar(`<section><h2>Historial</h2>
+${tabla(["N","Fecha","Cliente","Placa","Servicio","Total","Pago"],
+db.ventas.map(v=>[v.id,v.fecha,v.nombre,v.placa,v.serv,sol(v.total),v.pago]))}
+</section>`);
+}
+function gastos(){
+mostrar(`<section><h2>Gastos</h2>
+${campo("Concepto","gn")}
+${campo("Monto","gp","number")}
+<button onclick="nuevoGasto()">Registrar gasto</button>
+${tabla(["Fecha","Concepto","Monto"],db.gastos.map(g=>[g.fecha,g.n,sol(g.total)]))}
+</section>`);
+}
+function nuevoGasto(){
+const n=$("gn").value.trim(),p=Number($("gp").value);
+if(!n||!Number.isFinite(p)||p<=0){alert("Revisa los datos");return}
+db.gastos.push({n:n,total:p,fecha:hoy()});
+guardar();gastos();
+}
+function reportes(){
+mostrar(`<section><h2>Reportes</h2>
+<label>Fecha</label><input type="date" id="dia" value="${hoy()}">
+<button onclick="diario()">Reporte diario</button>
+<label>Mes</label><input type="month" id="mes" value="${hoy().slice(0,7)}">
+<button onclick="mensual()">Reporte mensual</button>
+<div id="res"></div></section>`);
+diario();
+}
+function reporte(pref){
+const v=db.ventas.filter(x=>x.fecha.startsWith(pref));
+const g=db.gastos.filter(x=>x.fecha.startsWith(pref));
+$("res").innerHTML=resumen(v,g)+tabla(["Servicio","Ingresos"],
+db.servicios.map(s=>[s.n,sol(suma(v.filter(x=>x.serv===s.n)))]));
+}
+function diario(){reporte($("dia").value)}
+function mensual(){reporte($("mes").value)}
+inicio();
+</script>
+</body>
+</html>
